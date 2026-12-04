@@ -1,0 +1,162 @@
+{% extends "base.html" %}{% block title %}نمای کلی | اکوگلد{% endblock %}
+{% block content %}
+<header class="topbar">
+    <div>
+        <h1>نمای کلی بازار</h1>
+        <div class="subtitle">قیمت‌ها و تحلیل بازار از بولتن‌های کانال تلگرام</div>
+    </div>
+    <form method="post" action="/refresh/">
+        {% csrf_token %}
+        <button class="btn gold" type="submit">⟳ دریافت بولتن‌های جدید</button>
+    </form>
+    
+</header>
+
+{% if latest %}
+<div class="grid">
+    {% for key,label in price_labels %}
+    {% endfor %}
+
+    <div class="card">
+        <h3>طلای ۱۸ عیار</h3>
+        <div class="metric gold-text">{{latest.prices.gold_18k_toman|default:"—"}} <small>تومان</small></div>
+        <div class="card-foot">آخرین بولتن دریافت‌شده</div>
+    </div>
+
+    <div class="card">
+        <h3>سکه امامی</h3>
+        <div class="metric">{{latest.prices.emami_toman|default:"—"}} <small>تومان</small></div>
+        <div class="card-foot">آخرین بولتن دریافت‌شده</div>
+    </div>
+
+    <div class="card">
+        <h3>تتر</h3>
+        <div class="metric">{{latest.prices.tether_toman|default:"—"}} <small>تومان</small></div>
+        <div class="card-foot">مرجع بازار ارز دیجیتال</div>
+    </div>
+
+    <div class="card">
+        <h3>اونس جهانی</h3>
+        <div class="metric">{{latest.prices.ounce_usd|default:"—"}} <small>USD</small></div>
+        <div class="card-foot">قیمت اونس طلا</div>
+    </div>
+</div>
+
+<div class="grid section">
+    <div class="card">
+        <h3>تعداد بولتن‌های ذخیره‌شده</h3>
+        <div class="metric">{{bulletin_count}}</div>
+        <div class="card-foot">داده‌های ثبت‌شده در SQLite</div>
+    </div>
+
+    <div class="card">
+        <h3>بهار آزادی</h3>
+        <div class="metric">{{latest.prices.bahar_azadi_toman|default:"—"}}</div>
+        <div class="card-foot">تومان</div>
+    </div>
+
+    <div class="card">
+        <h3>نیم‌سکه</h3>
+        <div class="metric">{{latest.prices.half_toman|default:"—"}}</div>
+        <div class="card-foot">تومان</div>
+    </div>
+
+    <div class="card">
+        <h3>ربع‌سکه</h3>
+        <div class="metric">{{latest.prices.quarter_toman|default:"—"}}</div>
+        <div class="card-foot">تومان</div>
+    </div>
+</div>
+
+{% else %}
+<div class="card empty">داده‌ای هنوز وارد نشده. از دکمه «دریافت بولتن‌های جدید» استفاده کنید.</div>
+{% endif %}
+
+<div class="two-col section">
+    <div class="card">
+        <div class="panel-title">
+            <h2 class="section-title">روند تغییرات قیمت</h2>
+            <span class="card-foot">تا ۳۰ بولتن اخیر</span>
+        </div>
+
+        <div class="chart-wrap">
+            <canvas id="priceChart"></canvas>
+        </div>
+
+        {% if not chart_rows %}
+        <div class="empty">با ثبت بولتن‌ها نمودار نمایش داده می‌شود.</div>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <div class="panel-title">
+            <h2 class="section-title">خلاصه روند</h2>
+        </div>
+
+        {% if trend %}
+            {% for key,t in trend.items %}
+            <div style="padding:10px 0;border-bottom:1px solid var(--line)">
+                <div>{{t.label}}</div>
+                <div class="trend {% if t.change >= 0 %}up{% else %}down{% endif %}">
+                    {{t.change}}% <span class="card-foot">تغییر در بازه</span>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+        <div class="empty">برای محاسبه روند حداقل دو بولتن لازم است.</div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card section">
+    <div class="panel-title">
+        <h2 class="section-title">تفسیر هوش مصنوعی</h2>
+        <span class="card-foot">تحلیل محدود به داده‌های جمع‌آوری‌شده</span>
+    </div>
+    <p style="line-height:2;color:#cbd5e1;white-space:pre-line">{{advice}}</p>
+</div>
+
+<script>
+    const rows={{ chart_rows|safe }};
+    const labels=rows.map(x=>x.published_at?new Date(x.published_at).toLocaleString('fa-IR',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'');
+    const series=(k)=>rows.map(x=>{let v=x.prices[k];if(v==null)return null;return Number(String(v).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٬,\s]/g,''))||null});
+    const canvas=document.getElementById('priceChart');
+
+    if(canvas && rows.length){
+        new Chart(canvas,{
+            type:'line',
+            data:{
+                labels,
+                datasets:[
+                    {label:'طلای ۱۸ عیار',data:series('gold_18k_toman'),borderColor:'#e5b75b',backgroundColor:'#e5b75b',tension:.35},
+                    {label:'سکه امامی',data:series('emami_toman'),borderColor:'#48c9a5',backgroundColor:'#48c9a5',tension:.35},
+                    {label:'تتر',data:series('tether_toman'),borderColor:'#86a9e8',backgroundColor:'#86a9e8',tension:.35}
+                ]
+            },
+            options:{
+                responsive:true,
+                maintainAspectRatio:false,
+                interaction:{mode:'index',intersect:false},
+                plugins:{
+                    legend:{
+                        labels:{
+                            color:'#cbd5e1',
+                            font:{family:'Vazirmatn'}
+                        }
+                    }
+                },
+                scales:{
+                    x:{
+                        ticks:{color:'#93a4b8'},
+                        grid:{color:'#23344a'}
+                    },
+                    y:{
+                        ticks:{color:'#93a4b8'},
+                        grid:{color:'#23344a'}
+                    }
+                }
+            }
+        })
+    }
+</script>
+{% endblock %}
